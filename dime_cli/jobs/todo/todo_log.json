@@ -28,5 +28,11 @@
       "task": "test",
       "completed": true
     }
+  ],
+  [
+    {
+      "task": "test",
+      "completed": true
+    }
   ]
 ]

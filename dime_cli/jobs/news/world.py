@@ -1,51 +1,48 @@
-import requests
-import xml.etree.ElementTree as ET
-from datetime import datetime
-
 from rich.console import Console
-from rich.table import Table
 
-REDDIT_WORLD_RSS = "https://www.reddit.com/r/worldnews/top/.rss?t=day"
+from dime_cli.jobs.news.render import NewsItem, build_news_table, merge_news_items
+from dime_cli.jobs.news.rss import fetch_rss_items
+
+NPR_WORLD_RSS = "https://feeds.npr.org/1004/rss.xml"
+BBC_WORLD_RSS = "http://feeds.bbci.co.uk/news/world/rss.xml"
+
+
+def _fetch_npr_world_news(limit: int) -> list[NewsItem]:
+    return fetch_rss_items(
+        NPR_WORLD_RSS,
+        "NPR World",
+        item_tag="./channel/item",
+        title_tag="title",
+        link_tag="link",
+        date_tag="pubDate",
+        limit=limit,
+    )
+
+
+def _fetch_bbc_world_news(limit: int) -> list[NewsItem]:
+    return fetch_rss_items(
+        BBC_WORLD_RSS,
+        "BBC World",
+        item_tag="./channel/item",
+        title_tag="title",
+        link_tag="link",
+        date_tag="pubDate",
+        limit=limit,
+    )
+
+
+def fetch_world_news(limit: int = 10) -> list[NewsItem]:
+    source_limit = max(limit, 5)
+    bbc_items = _fetch_bbc_world_news(source_limit)
+    npr_items = _fetch_npr_world_news(source_limit)
+    return merge_news_items(bbc_items, npr_items, limit=limit)
+
+
+def get_world_news_table() -> object:
+    return build_news_table("World News", fetch_world_news())
+
 
 def show_world_news():
-    headers = {
-        "User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36"
-    }
-
-    response = requests.get(
-        REDDIT_WORLD_RSS,
-        headers=headers,
-        timeout=10,
-    )
-    response.raise_for_status()
-    
-    root = ET.fromstring(response.content)
-    
-    # Reddit RSS uses Atom format
-    namespace = {'atom': 'http://www.w3.org/2005/Atom'}
-    entries = root.findall('atom:entry', namespace)[:5]
-
     console = Console()
-    table = Table(title="Top 5 World News (Reddit r/worldnews)")
-    table.add_column("#")
-    table.add_column("Title")
-    table.add_column("Updated")
-
-
-    for index, entry in enumerate(entries, start=1):
-        title = entry.find('atom:title', namespace)
-        link = entry.find('atom:link', namespace)
-        updated = entry.find('atom:updated', namespace)
-        
-        title_text = title.text if title is not None else "No title"
-        link_url = link.get('href') if link is not None else "No link"
-        updated_text = updated.text[:10] if updated is not None else "No date"
-        
-        table.add_row(
-            str(index), 
-            f"[link={link_url}]{title_text}[/link]", 
-            updated_text
-        )
-
-    console.print(table)
+    console.print(get_world_news_table())
     print()

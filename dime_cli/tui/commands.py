@@ -4,23 +4,14 @@ import io
 from contextlib import redirect_stdout
 
 from dime_cli.jobs.focus.focus import run as run_focus
-from dime_cli.jobs.news.main import run as run_news
 from dime_cli.jobs.todo.todo import run as run_todo
 
 
 GLOBAL_HELP = """Commands:
-    list
-    add <task>
-    complete <number>
-    reset todo
-    start
-    stop
-    reset focus
-    tech
-    world
-    refresh
-    help
-    exit
+Todo: list, add <task>, complete <number>, reset todo
+Focus: start, stop, reset focus
+News: tech, world, open <number>
+General: refresh, help, exit
 """
 
 
@@ -37,6 +28,8 @@ def parse_command(raw: str) -> tuple[str, list[str]]:
         return "help", []
     if head == "refresh":
         return "refresh", []
+    if head == "open":
+        return "open", parts[1:]
     if head in {"list", "add", "complete"}:
         return "todo", parts
     if head in {"start", "stop"}:
@@ -58,12 +51,6 @@ def capture_command_output(func, *args: str | None) -> str:
     with redirect_stdout(buffer):
         func(*args)
     return buffer.getvalue().strip() or "Done."
-
-
-def capture_news(category: str) -> str:
-    return capture_command_output(run_news, category) or f"No {category} news returned."
-
-
 def run_todo_command(payload: list[str]) -> str:
     action = payload[0] if payload else ""
     task = " ".join(payload[1:]) if len(payload) > 1 else None

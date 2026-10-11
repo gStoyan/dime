@@ -9,6 +9,7 @@ class TextualAppCommandTests(unittest.TestCase):
         self.assertEqual(parse_command("add write tests"), ("todo", ["add", "write", "tests"]))
         self.assertEqual(parse_command("start"), ("focus", ["start"]))
         self.assertEqual(parse_command("tech"), ("news", ["tech"]))
+        self.assertEqual(parse_command("open 1"), ("open", ["1"]))
 
 
 if __name__ == "__main__":

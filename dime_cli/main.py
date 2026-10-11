@@ -15,37 +15,81 @@ ASCII_LOGO = r"""
 ╚═════╝ ╚═╝╚═╝     ╚═╝╚══════╝
 """
 
+CLI_EXAMPLES = """Examples:
+  dime
+    Open the full-screen Textual app.
+
+  dime todo add Buy groceries
+  dime todo list
+  dime todo complete 1
+
+  dime focus start
+  dime focus stop
+
+  dime news tech
+  dime news world
+"""
+
 
 def build_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(prog="dime", description="dime CLI tool")
+    parser = argparse.ArgumentParser(
+        prog="dime",
+        description="Personal terminal dashboard for todos, focus tracking, and news.",
+        epilog=CLI_EXAMPLES,
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+    )
     subparsers = parser.add_subparsers(dest="command", required=True)
 
-    news_parser = subparsers.add_parser("news",
-                                        help="Display current news headlines",
-                                        description="Fetches the latest headlines from public news sources.")
-    news_parser.add_argument("category", 
-                             choices=["tech", "world"], 
-                             help="Choose which category of news to display")
+    news_parser = subparsers.add_parser(
+        "news",
+        help="Show current headlines",
+        description="Fetch the latest headlines from the selected news source.",
+        epilog="Examples:\n  dime news tech\n  dime news world",
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+    )
+    news_parser.add_argument(
+        "category",
+        choices=["tech", "world"],
+        help="News category to display",
+    )
     
-    focus_parser = subparsers.add_parser("focus",
-                                          help="Start focus timer")
-    focus_parser.add_argument("mode", 
-                               choices=["start", "stop", "reset"],
-                               help="Choose focus or break mode")
+    focus_parser = subparsers.add_parser(
+        "focus",
+        help="Control the focus and break timers",
+        description="Start, stop, or reset the focus workflow timers.",
+        epilog="Examples:\n  dime focus start\n  dime focus stop\n  dime focus reset",
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+    )
+    focus_parser.add_argument(
+        "mode",
+        choices=["start", "stop", "reset"],
+        help="Timer action to run",
+    )
     
-    todo_parser = subparsers.add_parser("todo",
-                                        help="Manage your todo list")
-    todo_parser.add_argument("param",
-                             choices=["add", "list", "complete", "reset"],
-                             help="Add a new task, list existing tasks, mark a task as completed, or reset the todo list")
-    todo_parser.add_argument("task",
-                             nargs="*",
-                             help="Task description (required for 'add' command)")
+    todo_parser = subparsers.add_parser(
+        "todo",
+        help="Manage the todo list",
+        description="Add, view, complete, or reset todo items.",
+        epilog="Examples:\n  dime todo add Buy groceries\n  dime todo list\n  dime todo complete 1\n  dime todo reset",
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+    )
+    todo_parser.add_argument(
+        "param",
+        choices=["add", "list", "complete", "reset"],
+        help="Todo action to run",
+    )
+    todo_parser.add_argument(
+        "task",
+        nargs="*",
+        help="Task text for 'add' or task number for 'complete'",
+    )
 
     subparsers.add_parser(
         "app",
-        help="Open the Textual terminal app",
-        description="Launches a full-screen terminal app with dashboard panels and a command bar."
+        help="Open the full-screen terminal app",
+        description="Launch the Textual app with dashboard panels and a command bar.",
+        epilog="Example:\n  dime app",
+        formatter_class=argparse.RawDescriptionHelpFormatter,
     )
 
     return parser
