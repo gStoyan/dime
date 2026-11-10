@@ -4,6 +4,7 @@ import io
 from contextlib import redirect_stdout
 
 from dime_cli.jobs.focus.focus import run as run_focus
+from dime_cli.jobs.git_info.git_info import run as run_git
 from dime_cli.jobs.todo.todo import run as run_todo
 
 
@@ -11,6 +12,7 @@ GLOBAL_HELP = """Commands:
 Todo: list, add <task>, complete <number>, reset todo
 Focus: start, stop, reset focus
 News: tech, world, open <number>
+Git: git [status|log|branch|branches|prs], branches, prs
 General: refresh, help, exit
 """
 
@@ -41,6 +43,10 @@ def parse_command(raw: str) -> tuple[str, list[str]]:
             return "todo", ["reset"]
     if head in {"tech", "world"}:
         return "news", parts
+    if head == "git":
+        return "git", parts[1:]
+    if head in {"branches", "prs"}:
+        return "git", [head]
     if head in {"todo", "focus", "news"}:
         return head, parts[1:]
     return "unknown", parts
@@ -60,3 +66,8 @@ def run_todo_command(payload: list[str]) -> str:
 def run_focus_command(payload: list[str]) -> str:
     action = payload[0] if payload else ""
     return capture_command_output(run_focus, action)
+
+
+def run_git_command(payload: list[str]) -> str:
+    action = payload[0] if payload else "analyse"
+    return capture_command_output(run_git, action)

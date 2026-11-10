@@ -33,7 +33,7 @@ def format_elapsed(state: dict[str, float | None]) -> str:
     return f"{hours:02d}:{minutes:02d}:{seconds:02d}"
 
 
-def format_focus_panel() -> str:
+def format_focus_panel(compact: bool = False) -> str:
     focus_state = load_state("focus")
     break_state = load_state("break")
 
@@ -44,11 +44,17 @@ def format_focus_panel() -> str:
     else:
         active = "Idle"
 
-    return "\n".join(
+    lines = [
+        f"Status: {active}",
+        f"Focus: {format_elapsed(focus_state)}",
+        f"Break: {format_elapsed(break_state)}",
+    ]
+
+    if compact:
+        return "\n".join(lines)
+
+    lines.extend(
         [
-            f"Status: {active}",
-            f"Focus: {format_elapsed(focus_state)}",
-            f"Break: {format_elapsed(break_state)}",
             "",
             "Commands:",
             "  start",
@@ -56,3 +62,4 @@ def format_focus_panel() -> str:
             "  reset focus",
         ]
     )
+    return "\n".join(lines)

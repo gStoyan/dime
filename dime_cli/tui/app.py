@@ -10,60 +10,20 @@ from textual.widgets import Footer, Header, Input, Static
 
 from dime_cli.jobs.news.main import get_news_items
 from dime_cli.jobs.news.render import NewsItem, build_news_table
-from dime_cli.tui.commands import GLOBAL_HELP, parse_command, run_focus_command, run_todo_command
+from dime_cli.tui.console_panel import ConsolePanel
+from dime_cli.tui.commands import (
+    GLOBAL_HELP,
+    parse_command,
+    run_focus_command,
+    run_git_command,
+    run_todo_command,
+)
 from dime_cli.tui.panels import format_focus_panel, format_todo_panel
+from dime_cli.tui.styles import DIME_APP_CSS
 
 
 class DimeTextualApp(App[None]):
-    CSS = """
-    Screen {
-        layout: vertical;
-    }
-
-    #body {
-        height: 1fr;
-        padding: 1 2;
-    }
-
-    .panel {
-        border: round $accent;
-        padding: 0 1;
-        width: 1fr;
-        height: 1fr;
-        overflow: hidden hidden;
-    }
-
-    #left-column,
-    #right-column {
-        width: 1fr;
-        height: 1fr;
-    }
-
-    #focus-panel {
-        height: 1fr;
-    }
-
-    #news-panel {
-        height: 1.2fr;
-    }
-
-    #command-bar {
-        dock: bottom;
-        height: 3;
-        margin: 0 2 1 2;
-    }
-
-    #status {
-        dock: bottom;
-        height: 13;
-        margin: 0 2 1 2;
-        border: round $secondary;
-        background: $surface-darken-1;
-        color: $text;
-        padding: 0 1;
-        overflow-y: auto;
-    }
-    """
+    CSS = DIME_APP_CSS
 
     BINDINGS = [("ctrl+c", "quit", "Quit")]
 
@@ -75,19 +35,22 @@ class DimeTextualApp(App[None]):
             with Vertical(id="right-column"):
                 yield Static(id="focus-panel", classes="panel")
                 yield Static(id="news-panel", classes="panel")
-        yield Static("Type 'help' for commands.", id="status")
-        yield Input(placeholder="Try: add finish report, start, tech, refresh", id="command-bar")
+        yield ConsolePanel(id="console")
+        yield Input(placeholder="Try: git, git status, add finish report, start, tech", id="command-bar")
         yield Footer()
 
     def on_mount(self) -> None:
+        self.title = "DIME // TERMINAL"
+        self.sub_title = "root@dime:~$"
         self.current_news = "tech"
         self.current_news_items: list[NewsItem] = []
         self.news_cache = "Loading news..."
         self.refresh_panels(fetch_news=True)
+        self._console().append_output("Type 'help' for commands.")
         self.set_interval(1, self.refresh_focus_panel)
 
     def refresh_panels(self, fetch_news: bool = False) -> None:
-        self.query_one("#todo-panel", Static).update(self._wrap_panel("Todo", format_todo_panel()))
+        self.query_one("#todo-panel", Static).update(self._wrap_panel("TASKS", format_todo_panel()))
         self.refresh_focus_panel()
         if fetch_news:
             try:
@@ -95,17 +58,19 @@ class DimeTextualApp(App[None]):
                 self.news_cache = self._render_news_group(self.current_news, self.current_news_items)
             except Exception as error:
                 self.current_news_items = []
-                self.news_cache = self._wrap_panel("News", f"Unable to load {self.current_news} news.\n{error}")
+                self.news_cache = self._wrap_panel("NEWS", f"Unable to load {self.current_news} news.\n{error}")
         self.query_one("#news-panel", Static).update(self.news_cache)
 
     def refresh_focus_panel(self) -> None:
-        self.query_one("#focus-panel", Static).update(self._wrap_panel("Focus", format_focus_panel()))
+        self.query_one("#focus-panel", Static).update(
+            self._wrap_panel("FOCUS", format_focus_panel(compact=True))
+        )
 
     def _wrap_panel(self, title: str, body: str) -> str:
-        return f"[b]{title}[/b]\n\n{body}"
+        return f"[b #00ff7f]:: {title} ::[/b #00ff7f]\n{body}"
 
     def _render_news_group(self, category: str, items: list[NewsItem]):
-        hint = Text(f"{category.capitalize()} news. Use 'open <number>' to open an article.", style="dim")
+        hint = Text(f"{category.capitalize()} news. Use 'open <number>' to open an article.", style="dim #33ff33")
         table = build_news_table("", items)
         return Group(hint, table)
 
@@ -123,49 +88,64 @@ class DimeTextualApp(App[None]):
             return f"Opened article {payload[0]}: {article.title}"
         return f"Could not open article {payload[0]} automatically. URL: {article.url}"
 
-    def _set_status(self, message: str) -> None:
-        self.query_one("#status", Static).update(message)
+    def _console(self) -> ConsolePanel:
+        return self.query_one("#console", ConsolePanel)
+
+    def _handle_early_command(self, kind: str, payload: list[str], raw: str) -> bool:
+        if kind == "noop":
+            return True
+        if kind == "quit":
+            self.exit()
+            return True
+        if kind == "help":
+            self._console().append_output(f"Help\n\n{GLOBAL_HELP.strip()}")
+            return True
+        if kind == "refresh":
+            self.refresh_panels(fetch_news=True)
+            self._console().append_output("Panels refreshed.")
+            return True
+        if kind == "open":
+            self._console().append_output(self._open_news_item(payload))
+            return True
+        if kind == "unknown":
+            self._console().append_output(
+                f"Unknown command: {raw}\nType 'help' to see available commands."
+            )
+            return True
+        return False
+
+    def _run_feature_command(self, kind: str, payload: list[str]) -> str:
+        if kind == "todo":
+            message = run_todo_command(payload)
+            self.refresh_panels(fetch_news=False)
+            return message
+        if kind == "focus":
+            message = run_focus_command(payload)
+            self.refresh_panels(fetch_news=False)
+            return message
+        if kind == "git":
+            return run_git_command(payload)
+
+        category = payload[0] if payload else self.current_news
+        self.current_news = category
+        self.refresh_panels(fetch_news=True)
+        return f"Loaded {category} news."
 
     def on_input_submitted(self, event: Input.Submitted) -> None:
         raw = event.value.strip()
         event.input.value = ""
+        self._console().append_command(raw)
         kind, payload = parse_command(raw)
 
-        if kind == "noop":
-            return
-        if kind == "quit":
-            self.exit()
-            return
-        if kind == "help":
-            self._set_status(f"[b]Help[/b]\n\n{GLOBAL_HELP.strip()}")
-            return
-        if kind == "refresh":
-            self.refresh_panels(fetch_news=True)
-            self._set_status("Panels refreshed.")
-            return
-        if kind == "open":
-            self._set_status(self._open_news_item(payload))
-            return
-        if kind == "unknown":
-            self._set_status(f"Unknown command: {raw}\nType 'help' to see available commands.")
+        if self._handle_early_command(kind, payload, raw):
             return
 
         try:
-            if kind == "todo":
-                message = run_todo_command(payload)
-                self.refresh_panels(fetch_news=False)
-            elif kind == "focus":
-                message = run_focus_command(payload)
-                self.refresh_panels(fetch_news=False)
-            else:
-                category = payload[0] if payload else self.current_news
-                self.current_news = category
-                self.refresh_panels(fetch_news=True)
-                message = f"Loaded {category} news."
+            message = self._run_feature_command(kind, payload)
         except Exception as error:
             message = str(error)
 
-        self._set_status(message)
+        self._console().append_output(message)
 
 
 def run_textual_app() -> None:

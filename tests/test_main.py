@@ -18,6 +18,12 @@ class MainEntryPointTests(unittest.TestCase):
         self.assertIn("Examples:", help_text)
         self.assertIn("dime todo add Buy groceries", help_text)
 
+    def test_git_command_dispatches_to_git_runner(self):
+        with patch("dime_cli.main.run_git") as run_git:
+            main(["git", "status"])
+
+        run_git.assert_called_once_with("status")
+
 
 if __name__ == "__main__":
     unittest.main()

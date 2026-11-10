@@ -4,6 +4,7 @@ import sys
 from dime_cli.jobs.news.main import run as run_news
 from dime_cli.jobs.focus.focus import run as run_focus
 from dime_cli.jobs.todo.todo import run as run_todo
+from dime_cli.jobs.git_info.git_info import run as run_git
 from dime_cli.tui import run_textual_app
 
 ASCII_LOGO = r"""
@@ -26,8 +27,11 @@ CLI_EXAMPLES = """Examples:
   dime focus start
   dime focus stop
 
-  dime news tech
-  dime news world
+    dime news tech
+    dime news world
+
+    dime git
+    dime git status
 """
 
 
@@ -92,6 +96,21 @@ def build_parser() -> argparse.ArgumentParser:
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
 
+    git_parser = subparsers.add_parser(
+        "git",
+        help="Show Git repository information",
+        description="Inspect the current folder's Git repository status and history.",
+        epilog="Examples:\n  dime git\n  dime git status\n  dime git log\n  dime git branch\n  dime git branches\n  dime git prs",
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+    )
+    git_parser.add_argument(
+        "action",
+        nargs="?",
+        default=None,
+        choices=["status", "log", "branch", "branches", "prs"],
+        help="Git action to run",
+    )
+
     return parser
 
 
@@ -110,6 +129,7 @@ def main(argv: list[str] | None = None):
         "focus": lambda: run_focus(args.mode),
         "todo": lambda: run_todo(args.param, " ".join(args.task) if args.task else None),
         "app": run_textual_app,
+        "git": lambda: run_git(args.action or "analyse"),
     }
 
     commands[args.command]()
