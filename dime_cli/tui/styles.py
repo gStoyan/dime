@@ -15,7 +15,7 @@ Screen {
     padding: 0 1;
     width: 1fr;
     height: 1fr;
-    overflow: hidden hidden;
+    overflow: hidden auto;
     background: #000900;
     color: #33ff33;
     scrollbar-color: #1aff1a;
@@ -45,6 +45,13 @@ Screen {
 #news-panel {
     height: 1fr;
     margin-top: 1;
+    overflow: auto auto;
+    scrollbar-color: #000900;
+    scrollbar-background: #000900;
+}
+
+#news-content {
+    width: 100%;
 }
 
 #command-bar {

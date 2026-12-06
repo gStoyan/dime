@@ -1,11 +1,13 @@
 from __future__ import annotations
 
+import asyncio
+import contextlib
 import webbrowser
 
 from rich.console import Group
 from rich.text import Text
 from textual.app import App, ComposeResult
-from textual.containers import Horizontal, Vertical
+from textual.containers import Horizontal, Vertical, VerticalScroll
 from textual.widgets import Footer, Header, Input, Static
 
 from dime_cli.jobs.news.main import get_news_items
@@ -34,32 +36,57 @@ class DimeTextualApp(App[None]):
                 yield Static(id="todo-panel", classes="panel")
             with Vertical(id="right-column"):
                 yield Static(id="focus-panel", classes="panel")
-                yield Static(id="news-panel", classes="panel")
+                with VerticalScroll(id="news-panel", classes="panel"):
+                    yield Static(id="news-content")
         yield ConsolePanel(id="console")
         yield Input(placeholder="Try: git, git status, add finish report, start, tech", id="command-bar")
         yield Footer()
 
-    def on_mount(self) -> None:
+    async def on_mount(self) -> None:
         self.title = "DIME // TERMINAL"
         self.sub_title = "root@dime:~$"
         self.current_news = "tech"
         self.current_news_items: list[NewsItem] = []
         self.news_cache = "Loading news..."
-        self.refresh_panels(fetch_news=True)
+        self.refresh_panels()
+        await self._fetch_news(self.current_news, animate=False)
         self._console().append_output("Type 'help' for commands.")
         self.set_interval(1, self.refresh_focus_panel)
 
-    def refresh_panels(self, fetch_news: bool = False) -> None:
+    def refresh_panels(self) -> None:
         self.query_one("#todo-panel", Static).update(self._wrap_panel("TASKS", format_todo_panel()))
         self.refresh_focus_panel()
-        if fetch_news:
-            try:
-                self.current_news_items = get_news_items(self.current_news)
-                self.news_cache = self._render_news_group(self.current_news, self.current_news_items)
-            except Exception as error:
-                self.current_news_items = []
-                self.news_cache = self._wrap_panel("NEWS", f"Unable to load {self.current_news} news.\n{error}")
-        self.query_one("#news-panel", Static).update(self.news_cache)
+        self.query_one("#news-content", Static).update(self.news_cache)
+
+    async def _fetch_news(self, category: str, animate: bool) -> None:
+        loading_task: asyncio.Task | None = None
+        if animate and category in {"world", "tech"}:
+            loading_task = asyncio.create_task(self._animate_news_loading(category))
+
+        try:
+            items = await asyncio.to_thread(get_news_items, category)
+            self.current_news_items = items
+            self.news_cache = self._render_news_group(category, items)
+        except Exception as error:
+            self.current_news_items = []
+            self.news_cache = self._wrap_panel("NEWS", f"Unable to load {category} news.\n{error}")
+        finally:
+            if loading_task is not None:
+                loading_task.cancel()
+                with contextlib.suppress(asyncio.CancelledError):
+                    await loading_task
+                self._console().clear_loading()
+
+        self.query_one("#news-content", Static).update(self.news_cache)
+
+    async def _animate_news_loading(self, category: str) -> None:
+        frames = ["|", "/", "-", "\\"]
+        index = 0
+        while True:
+            frame = frames[index % len(frames)]
+            self._console().show_loading(f"Loading {category} news... {frame}")
+            index += 1
+            await asyncio.sleep(0.12)
 
     def refresh_focus_panel(self) -> None:
         self.query_one("#focus-panel", Static).update(
@@ -91,7 +118,7 @@ class DimeTextualApp(App[None]):
     def _console(self) -> ConsolePanel:
         return self.query_one("#console", ConsolePanel)
 
-    def _handle_early_command(self, kind: str, payload: list[str], raw: str) -> bool:
+    async def _handle_early_command(self, kind: str, payload: list[str], raw: str) -> bool:
         if kind == "noop":
             return True
         if kind == "quit":
@@ -101,7 +128,8 @@ class DimeTextualApp(App[None]):
             self._console().append_output(f"Help\n\n{GLOBAL_HELP.strip()}")
             return True
         if kind == "refresh":
-            self.refresh_panels(fetch_news=True)
+            self.refresh_panels()
+            await self._fetch_news(self.current_news, animate=True)
             self._console().append_output("Panels refreshed.")
             return True
         if kind == "open":
@@ -114,34 +142,35 @@ class DimeTextualApp(App[None]):
             return True
         return False
 
-    def _run_feature_command(self, kind: str, payload: list[str]) -> str:
+    async def _run_feature_command(self, kind: str, payload: list[str]) -> str:
         if kind == "todo":
             message = run_todo_command(payload)
-            self.refresh_panels(fetch_news=False)
+            self.refresh_panels()
             return message
         if kind == "focus":
             message = run_focus_command(payload)
-            self.refresh_panels(fetch_news=False)
+            self.refresh_panels()
             return message
         if kind == "git":
             return run_git_command(payload)
 
         category = payload[0] if payload else self.current_news
         self.current_news = category
-        self.refresh_panels(fetch_news=True)
+        await self._fetch_news(category, animate=True)
+        self.refresh_panels()
         return f"Loaded {category} news."
 
-    def on_input_submitted(self, event: Input.Submitted) -> None:
+    async def on_input_submitted(self, event: Input.Submitted) -> None:
         raw = event.value.strip()
         event.input.value = ""
         self._console().append_command(raw)
         kind, payload = parse_command(raw)
 
-        if self._handle_early_command(kind, payload, raw):
+        if await self._handle_early_command(kind, payload, raw):
             return
 
         try:
-            message = self._run_feature_command(kind, payload)
+            message = await self._run_feature_command(kind, payload)
         except Exception as error:
             message = str(error)
 

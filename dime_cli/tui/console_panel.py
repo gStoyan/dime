@@ -10,7 +10,19 @@ class ConsolePanel(Vertical):
         yield RichLog(id="status", highlight=False, markup=True, wrap=True)
 
     def on_mount(self) -> None:
-        self._has_output = False
+        self._entries: list[str] = []
+        self._loading_line: str | None = None
+
+    def _render_entries(self) -> None:
+        status = self.query_one("#status", RichLog)
+        status.clear()
+        for line in self._entries:
+            status.write(line)
+        if self._loading_line is not None:
+            if self._entries:
+                status.write("")
+            status.write(self._loading_line)
+        self._scroll_to_latest()
 
     def _scroll_to_latest(self) -> None:
         status = self.query_one("#status", RichLog)
@@ -27,19 +39,25 @@ class ConsolePanel(Vertical):
         if not command:
             return
 
-        status = self.query_one("#status", RichLog)
-        if self._has_output:
-            status.write("")
-        status.write(f"[bold #6fa8dc]$ {command}[/bold #6fa8dc]")
-        self._scroll_to_latest()
-        self._has_output = True
+        if self._entries:
+            self._entries.append("")
+        self._entries.append(f"[bold #6fa8dc]$ {command}[/bold #6fa8dc]")
+        self._render_entries()
 
     def append_output(self, message: str) -> None:
-        status = self.query_one("#status", RichLog)
         entry = (message or "").rstrip()
         if not entry:
             return
-        for line in entry.splitlines():
-            status.write(line)
-        self._scroll_to_latest()
-        self._has_output = True
+
+        self._entries.extend(entry.splitlines())
+        self._render_entries()
+
+    def show_loading(self, message: str) -> None:
+        self._loading_line = message
+        self._render_entries()
+
+    def clear_loading(self) -> None:
+        if self._loading_line is None:
+            return
+        self._loading_line = None
+        self._render_entries()
